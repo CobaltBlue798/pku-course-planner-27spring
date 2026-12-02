@@ -1,5 +1,5 @@
 let allCourses = [];
-let selectedCourses = JSON.parse(localStorage.getItem("selectedCourses") || "[]");
+let selectedCourses = JSON.parse(localStorage.getItem("selectedCourses_2027spring") || "[]");
 
 const dayOrder = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"];
 const dayShort = {
@@ -323,7 +323,7 @@ function addCourse(course) {
 }
 
 function saveSelected() {
-  localStorage.setItem("selectedCourses", JSON.stringify(selectedCourses));
+  localStorage.setItem("selectedCourses_2027spring", JSON.stringify(selectedCourses));
 }
 
 function renderSelectedCourses() {

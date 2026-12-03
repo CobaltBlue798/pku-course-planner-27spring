@@ -554,7 +554,8 @@ function renderTimetable() {
   `;
 
   periods.forEach(period => {
-    html += `<tr><th class="period-cell">第${period}节</th>`;
+    const isEmptyRow = dayOrder.every(day => slots[period][day].length === 0);
+    html += `<tr${isEmptyRow ? ' class="empty-period-row"' : ""}><th class="period-cell">第${period}节</th>`;
 
     dayOrder.forEach(day => {
       const items = slots[period][day];
@@ -591,7 +592,7 @@ function renderTimetable() {
 }
 
 function calculateColumnWidths(slots) {
-  const periodWidth = 6;
+  const periodWidth = 8;
 
   const dayStats = dayOrder.map(day => {
     let maxTextLength = 0;
@@ -977,7 +978,32 @@ async function downloadTimetableImage() {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("当前浏览器不支持图片导出");
     const width = 1500, margin = 30, labelWidth = 80;
-    const columnWidth = (width - margin * 2 - labelWidth) / 7;
+    const slots = buildSlots();
+    const columnLayout = calculateColumnWidths(slots);
+    const dayWidthTotal = columnLayout.dayWidths.reduce((sum, value) => sum + value, 0);
+    const columnWidths = columnLayout.dayWidths.map(value =>
+      value / dayWidthTotal * (width - margin * 2 - labelWidth));
+    const columnOffsets = [];
+    let nextX = margin + labelWidth;
+    columnWidths.forEach(value => {
+      columnOffsets.push(nextX);
+      nextX += value;
+    });
+    const fillRoundedRect = (x, y, w, h, radius = 10) => {
+      const r = Math.min(radius, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      ctx.fill();
+    };
     const lineHeight = 24;
     const fontFamily = getComputedStyle(document.body).fontFamily;
     const bodyFont = `400 18px ${fontFamily}`;
@@ -998,14 +1024,16 @@ async function downloadTimetableImage() {
       lines.push(line);
       return lines;
     };
-    const slots = buildSlots();
-    const cells = periods.map(period => dayOrder.map(day => slots[period][day].map(item => {
+    const cells = periods.map(period => dayOrder.map((day, dayIndex) => slots[period][day].map(item => {
+      const columnWidth = columnWidths[dayIndex];
       const nameLines = wrap(item.name, columnWidth - 24, courseFont);
       const teacherLines = wrap(`${item.teacher}${item.weekLabel ? ` · ${item.weekLabel}` : ""}`, columnWidth - 24, teacherFont);
       return { color: item.color, nameLineCount: nameLines.length, lines: [...nameLines, ...teacherLines] };
     })));
 
-    const rowHeights = cells.map(row => Math.max(70, ...row.map(items => items.reduce((height, item) => height + item.lines.length * lineHeight + 20, 0))));
+    const rowHeights = cells.map(row => row.every(items => items.length === 0)
+      ? 36
+      : Math.max(70, ...row.map(items => items.reduce((height, item) => height + item.lines.length * lineHeight + 20, 0))));
     const name = planState.plans[planState.activeIndex].name;
     const titleLines = wrap(name, width - 2 * margin, titleFont);
     const headerHeight = 75 + titleLines.length * 40;
@@ -1030,10 +1058,10 @@ async function downloadTimetableImage() {
     ctx.fillText(`2027 春季 · ${selectedCourses.length} 门课程 · ${getTotalCredit()} 学分`, width / 2, headerHeight - 34);
     const headers = ["节次", ...dayOrder.map(day => dayShort[day])];
     headers.forEach((label, index) => {
-      const x = margin + (index ? labelWidth + (index - 1) * columnWidth : 0);
-      const cellWidth = index ? columnWidth : labelWidth;
+      const x = index ? columnOffsets[index - 1] : margin;
+      const cellWidth = index ? columnWidths[index - 1] : labelWidth;
       ctx.fillStyle = "#8c1515";
-      ctx.fillRect(x + 2, headerHeight, cellWidth - 4, 44);
+      fillRoundedRect(x + 2, headerHeight, cellWidth - 4, 44);
       ctx.fillStyle = "white";
       ctx.fillText(label, x + cellWidth / 2, headerHeight + 12);
     });
@@ -1042,16 +1070,25 @@ async function downloadTimetableImage() {
       ctx.font = bodyFont;
       ctx.fillStyle = "#74311f";
       ctx.textAlign = "center";
-      ctx.fillText(`第${index + 1}节`, margin + labelWidth / 2, y + 18);
+      ctx.fillText(`第${index + 1}节`, margin + labelWidth / 2, y + (rowHeights[index] === 36 ? 8 : 18));
       row.forEach((items, dayIndex) => {
-        const x = margin + labelWidth + dayIndex * columnWidth;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(x + 2, y, columnWidth - 4, rowHeights[index] - 4);
+        const x = columnOffsets[dayIndex];
+        const columnWidth = columnWidths[dayIndex];
+        if (items.length === 0) {
+          ctx.fillStyle = "#ffffff";
+          fillRoundedRect(x + 2, y, columnWidth - 4, rowHeights[index] - 4);
+        }
         let itemY = y;
+        // 将同一行较短课程下方的剩余空间分配给色块，填满整个单元格。
+        const contentHeight = items.reduce((total, item) => total + item.lines.length * lineHeight + 16, 0);
+        const gapHeight = Math.max(0, items.length - 1) * 4;
+        const extraHeight = items.length
+          ? Math.max(0, rowHeights[index] - 4 - contentHeight - gapHeight) / items.length
+          : 0;
         items.forEach(item => {
-          const itemHeight = item.lines.length * lineHeight + 16;
+          const itemHeight = item.lines.length * lineHeight + 16 + extraHeight;
           ctx.fillStyle = item.color;
-          ctx.fillRect(x + 2, itemY, columnWidth - 4, itemHeight);
+          fillRoundedRect(x + 2, itemY, columnWidth - 4, itemHeight);
           ctx.fillStyle = "#211717";
           ctx.textAlign = "left";
           item.lines.forEach((line, lineIndex) => {

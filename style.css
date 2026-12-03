@@ -155,7 +155,8 @@ button {
 
 .timetable-table th.period-head,
 .timetable-table th.period-cell {
-  width: 52px;
+  width: 64px;
+  white-space: nowrap;
   background: #fff4ec;
   color: #7a3124;
   border: 1px solid #efd4c5;
@@ -325,3 +326,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .time-option-actions { display: flex; gap: 8px; margin-top: 10px; }
 .time-option-actions button { margin: 0; padding: 6px 10px; font-size: 0.82rem; }
+
+.timetable-table tr.empty-period-row td { height: 28px; }
+.timetable-table tr.empty-period-row th.period-cell { padding: 3px 4px; }

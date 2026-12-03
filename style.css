@@ -272,3 +272,54 @@ button {
 .danger-btn:hover {
   filter: brightness(0.92);
 }
+
+.plan-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.plan-controls label {
+  font-weight: 700;
+}
+
+.plan-controls select {
+  flex: 1;
+  min-width: 120px;
+  width: auto;
+}
+
+.plan-controls button {
+  width: auto;
+  margin-top: 0;
+}
+
+.plan-save-status {
+  color: #6B5F5A;
+  font-size: 0.82rem;
+  margin: 8px 0 16px;
+}
+
+.plan-save-status:empty {
+  display: none;
+}
+
+.timetable-title {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.copy-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0 24px; }
+.copy-controls select { flex: 1; min-width: 100px; width: auto; }
+.copy-controls button { width: auto; margin: 0; }
+.availability-panel { margin-top: 18px; }
+.availability-panel summary { cursor: pointer; font-weight: 700; }
+.filter-help { font-size: 0.8rem; color: #6b5f5a; line-height: 1.5; }
+.availability-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+.availability-actions button { margin: 0; }
+.availability-grid { display: grid; grid-template-columns: 24px repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; align-items: center; }
+.availability-grid span { font-size: 0.75rem; }
+.availability-grid button { padding: 5px 0; margin: 0; border-radius: 5px; background: #fff; color: #8c1515; }
+.availability-grid button[aria-pressed="true"] { background: #8c1515; color: #fff; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }

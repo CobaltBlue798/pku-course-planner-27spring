@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PKU Course Planner</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=20261203-features2" />
 </head>
 <body>
   <header class="hero">
@@ -35,10 +35,29 @@
         允许添加冲突课程
       </label>
 
+      <details class="availability-panel">
+        <summary>按空闲时间筛选</summary>
+        <label class="checkbox-row"><input id="availabilityEnabled" type="checkbox" />启用时间筛选</label>
+        <p class="filter-help">点击格子标记每周空闲节次。只显示全部上课时段都在所选范围内的课程；时间不明的课程不显示。不区分单双周。</p>
+        <div class="availability-actions">
+          <button id="availabilityAll" type="button">全选</button>
+          <button id="availabilityClear" type="button">清空</button>
+        </div>
+        <div id="availabilityGrid" class="availability-grid" aria-label="每周空闲节次"></div>
+      </details>
       <button id="searchBtn">确认搜索</button>
     </aside>
 
     <section class="content">
+      <div class="plan-controls">
+        <label for="planSelect">当前课表</label>
+        <select id="planSelect" aria-label="切换课表方案" disabled>
+          <option value="">正在加载课表方案…</option>
+        </select>
+        <button id="renamePlanBtn" type="button" disabled>重命名</button>
+      </div>
+      <p id="planSaveStatus" class="plan-save-status" role="status">正在读取已保存的课表。如长时间没有变化，请强制刷新页面；无需清除网站数据。</p>
+
       <nav class="tabs">
         <button class="tab active" data-tab="search">课程查询</button>
         <button class="tab" data-tab="schedule">我的课表</button>
@@ -62,19 +81,26 @@
       <section id="scheduleTab" class="tab-content">
         <div class="schedule-header">
           <h2>已选课程</h2>
-          <button id="clearSelectedBtn" class="danger-btn">清空我的课表</button>
+          <button id="clearSelectedBtn" class="danger-btn">清空当前课表</button>
+        </div>
+
+        <div class="copy-controls">
+          <label for="copyPlanTarget">复制当前方案到</label>
+          <select id="copyPlanTarget" disabled></select>
+          <button id="copyPlanBtn" type="button" disabled>复制方案</button>
         </div>
 
         <div id="selectedList"></div>
 
-        <h2>周课表</h2>
+        <h2 id="timetableTitle" class="timetable-title">课表一</h2>
         <div id="timetable"></div>
 
+        <button id="downloadImageBtn" type="button">导出课表图片 PNG</button>
         <button id="downloadCsvBtn">下载周课表 CSV</button>
       </section>
     </section>
   </main>
 
-  <script src="script.js"></script>
+  <script src="script.js?v=20261203-features2"></script>
 </body>
 </html>

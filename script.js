@@ -1,5 +1,120 @@
 let allCourses = [];
-let selectedCourses = JSON.parse(localStorage.getItem("selectedCourses_2027spring") || "[]");
+const PLANS_STORAGE_KEY = "coursePlans_2027spring";
+let planState;
+let selectedCourses = [];
+const availableSlots = new Set();
+
+function loadPlans(currentCourses = []) {
+  const saved = localStorage.getItem(PLANS_STORAGE_KEY);
+  if (saved) {
+    try {
+      const state = JSON.parse(saved);
+      if (state.plans?.length === 3 &&
+          Number.isInteger(state.activeIndex) &&
+          state.activeIndex >= 0 && state.activeIndex < 3 &&
+          state.plans.every(plan => typeof plan.name === "string" && Array.isArray(plan.courses))) {
+        return state;
+      }
+    } catch (error) {
+      console.error("课表方案读取失败", error);
+    }
+    alert("已保存的课表方案格式异常，请先备份浏览器数据；本次不会覆盖原记录。");
+    throw new Error("课表方案格式异常");
+  }
+
+  // 优先读取本学期的旧版记录。即使用户曾清空，也不回退到其他学期。
+  const semesterCache = localStorage.getItem("selectedCourses_2027spring");
+  const legacyCache = semesterCache === null
+    ? localStorage.getItem("selectedCourses")
+    : semesterCache;
+  let previousCourses = [];
+  if (legacyCache !== null) {
+    try {
+      previousCourses = JSON.parse(legacyCache);
+      if (!Array.isArray(previousCourses) ||
+          !previousCourses.every(course => course && typeof course === "object" && !Array.isArray(course))) {
+        throw new Error("旧课表不是有效的课程列表");
+      }
+    } catch (error) {
+      alert("原有课表记录读取失败，已保留原记录，本次不会用空课表覆盖。请先备份浏览器数据。");
+      throw error;
+    }
+
+    // 最早的存储名称由同一域名下所有学期共用，只迁移本学期能匹配的课程。
+    if (semesterCache === null) {
+      const courseKey = course => course["记录ID"] || (
+        course["执行计划编号"]
+          ? [course["课程号"] || "", course["班号"] || "", course["执行计划编号"]].join("_")
+          : null
+      );
+      const currentIds = new Set(currentCourses.map(courseKey).filter(Boolean));
+      previousCourses = previousCourses.filter(course => currentIds.has(courseKey(course)));
+    }
+  }
+  // 原始 localStorage 记录不删除、不改写，迁移结果另存为多方案记录。
+  return {
+    activeIndex: 0,
+    plans: ["课表一", "课表二", "课表三"].map((name, index) => ({
+      name,
+      courses: index === 0 && Array.isArray(previousCourses) ? previousCourses : []
+    }))
+  };
+}
+
+function renderPlanControls() {
+  document.getElementById("timetableTitle").textContent = planState.plans[planState.activeIndex].name;
+  const select = document.getElementById("planSelect");
+  select.replaceChildren();
+  planState.plans.forEach((plan, index) => {
+    const option = document.createElement("option");
+    option.value = index;
+    option.textContent = plan.name;
+    select.appendChild(option);
+  });
+  const target = document.getElementById("copyPlanTarget");
+  const previousTarget = target.value;
+  target.replaceChildren();
+  planState.plans.forEach((plan, index) => {
+    if (index === planState.activeIndex) return;
+    const option = document.createElement("option");
+    option.value = index;
+    option.textContent = plan.name;
+    target.appendChild(option);
+  });
+  if (previousTarget !== "" && Number(previousTarget) !== planState.activeIndex) target.value = previousTarget;
+  target.disabled = false;
+  document.getElementById("copyPlanBtn").disabled = false;
+  select.value = planState.activeIndex;
+  select.disabled = false;
+  document.getElementById("renamePlanBtn").disabled = false;
+}
+
+function switchPlan(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= 3) return;
+  planState.plans[planState.activeIndex].courses = selectedCourses;
+  planState.activeIndex = index;
+  selectedCourses = planState.plans[index].courses;
+  normalizeCourses();
+  saveSelected();
+  renderPlanControls();
+  renderCourseList();
+  renderSelectedCourses();
+  renderTimetable();
+}
+
+function renamePlan() {
+  const plan = planState.plans[planState.activeIndex];
+  const input = prompt("为当前课表命名（最多 30 个字）：", plan.name);
+  if (input === null) return;
+  const name = input.trim();
+  if (!name || name.length > 30) {
+    alert("请输入 1–30 个字的课表名称。");
+    return;
+  }
+  plan.name = name;
+  saveSelected();
+  renderPlanControls();
+}
 
 const dayOrder = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"];
 const dayShort = {
@@ -25,7 +140,7 @@ const courseColors = [
 
 async function init() {
   try {
-    const res = await fetch("courses.json");
+    const res = await fetch("courses.json", { cache: "no-cache" });
     if (!res.ok) {
       throw new Error(`无法加载 courses.json：${res.status}`);
     }
@@ -33,13 +148,19 @@ async function init() {
     allCourses = await res.json();
     console.log("课程总数：", allCourses.length);
 
+    planState = loadPlans(allCourses);
+    selectedCourses = planState.plans[planState.activeIndex].courses;
     normalizeCourses();
+    saveSelected();
+    renderPlanControls();
     initFilters();
+    renderAvailabilityGrid();
     bindEvents();
     renderCourseList();
     renderSelectedCourses();
     renderTimetable();
   } catch (err) {
+    document.getElementById("planSaveStatus").textContent = `课表初始化失败：${err.message}。已保存的课表记录不会被清除。`;
     document.getElementById("courseList").innerHTML = `
       <div class="course-card">
         <div class="course-title">数据加载失败</div>
@@ -124,6 +245,24 @@ function runSearch() {
 }
 
 function bindEvents() {
+  document.getElementById("copyPlanBtn").addEventListener("click", copyPlan);
+  document.getElementById("downloadImageBtn").addEventListener("click", downloadTimetableImage);
+  document.getElementById("availabilityEnabled").addEventListener("change", runSearch);
+  document.getElementById("availabilityAll").addEventListener("click", () => {
+    dayOrder.forEach(day => periods.forEach(period => availableSlots.add(`${day}:${period}`)));
+    renderAvailabilityGrid();
+    runSearch();
+  });
+  document.getElementById("availabilityClear").addEventListener("click", () => {
+    availableSlots.clear();
+    renderAvailabilityGrid();
+    runSearch();
+  });
+  document.getElementById("planSelect").addEventListener("change", event => {
+    switchPlan(Number(event.target.value));
+  });
+  document.getElementById("renamePlanBtn").addEventListener("click", renamePlan);
+
   document.getElementById("searchBtn").addEventListener("click", runSearch);
 
   document.getElementById("keywordInput").addEventListener("keydown", (event) => {
@@ -188,6 +327,7 @@ function filterCourses() {
       c["备注"],
     ].join(" ").toLowerCase();
 
+    if (document.getElementById("availabilityEnabled").checked && !fitsAvailability(c)) return false;
     if (keyword && !text.includes(keyword)) return false;
     if (department !== "全部" && c["开课单位"] !== department) return false;
     if (type !== "全部" && c["课程类型"] !== type) return false;
@@ -323,7 +463,14 @@ function addCourse(course) {
 }
 
 function saveSelected() {
-  localStorage.setItem("selectedCourses_2027spring", JSON.stringify(selectedCourses));
+  planState.plans[planState.activeIndex].courses = selectedCourses;
+  try {
+    localStorage.setItem(PLANS_STORAGE_KEY, JSON.stringify(planState));
+    document.getElementById("planSaveStatus").textContent = "";
+  } catch (error) {
+    document.getElementById("planSaveStatus").textContent = "保存失败，请勿关闭页面；请检查浏览器是否允许存储或导出当前课表。";
+    console.error("课表保存失败", error);
+  }
 }
 
 function renderSelectedCourses() {
@@ -735,6 +882,185 @@ function escapeHtml(value) {
 
 function escapeAttr(value) {
   return escapeHtml(value);
+}
+
+function copyPlan() {
+  const value = document.getElementById("copyPlanTarget").value;
+  if (value === "") return;
+  const index = Number(value);
+  if (!Number.isInteger(index) || index < 0 || index >= 3 || index === planState.activeIndex) return;
+  const target = planState.plans[index];
+  if (!confirm(`将当前课表复制到「${target.name}」？目标方案的课程将被替换，名称保持不变。`)) return;
+  target.courses = JSON.parse(JSON.stringify(selectedCourses));
+  saveSelected();
+  document.getElementById("planSaveStatus").textContent ||= `已复制到「${target.name}」。切换方案即可查看。`;
+}
+
+function renderAvailabilityGrid() {
+  const grid = document.getElementById("availabilityGrid");
+  grid.replaceChildren();
+  ["节", ...dayOrder.map(day => dayShort[day].replace("周", ""))].forEach(text => {
+    const label = document.createElement("span");
+    label.textContent = text;
+    grid.appendChild(label);
+  });
+  periods.forEach(period => {
+    const label = document.createElement("span");
+    label.textContent = period;
+    grid.appendChild(label);
+    dayOrder.forEach(day => {
+      const key = `${day}:${period}`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = availableSlots.has(key) ? "✓" : "·";
+      button.setAttribute("aria-label", `${dayShort[day]}第${period}节空闲`);
+      button.setAttribute("aria-pressed", String(availableSlots.has(key)));
+      button.addEventListener("click", () => {
+        if (availableSlots.has(key)) availableSlots.delete(key);
+        else availableSlots.add(key);
+        button.textContent = availableSlots.has(key) ? "✓" : "·";
+        button.setAttribute("aria-pressed", String(availableSlots.has(key)));
+        document.getElementById("availabilityEnabled").checked = true;
+        runSearch();
+      });
+      grid.appendChild(button);
+    });
+  });
+}
+
+function fitsAvailability(course) {
+  const parts = String(course["上课时间"] || "").split(/[；;]/).map(part => part.trim()).filter(Boolean);
+  if (!parts.length) return false;
+  return parts.every(part => {
+    const times = parseTime(part, course["起止周"]);
+    if (times.length !== 1) return false;
+    const { day, start, end } = times[0];
+    if (!dayOrder.includes(day) || start < 1 || end > 13 || start > end) return false;
+    for (let period = start; period <= end; period++) {
+      if (!availableSlots.has(`${day}:${period}`)) return false;
+    }
+    return true;
+  });
+}
+
+// 原生 Canvas 绘制完整课表，避免依赖外部截图服务或只截到可见区域。
+async function downloadTimetableImage() {
+  const button = document.getElementById("downloadImageBtn");
+  button.disabled = true;
+  try {
+    if (document.fonts) await document.fonts.ready;
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("当前浏览器不支持图片导出");
+    const width = 1500, margin = 30, labelWidth = 80;
+    const columnWidth = (width - margin * 2 - labelWidth) / 7;
+    const lineHeight = 24;
+    const fontFamily = getComputedStyle(document.body).fontFamily;
+    const bodyFont = `400 18px ${fontFamily}`;
+    const titleFont = `700 32px ${fontFamily}`;
+    const courseFont = `750 18px ${fontFamily}`;
+    const teacherFont = `400 16px ${fontFamily}`;
+    const wrap = (text, maxWidth, font = bodyFont) => {
+      ctx.font = font;
+      const lines = [];
+      let line = "";
+      for (const char of String(text)) {
+        if (line && ctx.measureText(line + char).width > maxWidth) {
+          lines.push(line);
+          line = "";
+        }
+        line += char;
+      }
+      lines.push(line);
+      return lines;
+    };
+    const slots = buildSlots();
+    const cells = periods.map(period => dayOrder.map(day => slots[period][day].map(item => {
+      const nameLines = wrap(item.name, columnWidth - 24, courseFont);
+      const teacherLines = wrap(`${item.teacher}${item.weekLabel ? ` · ${item.weekLabel}` : ""}`, columnWidth - 24, teacherFont);
+      return { color: item.color, nameLineCount: nameLines.length, lines: [...nameLines, ...teacherLines] };
+    })));
+
+    const rowHeights = cells.map(row => Math.max(70, ...row.map(items => items.reduce((height, item) => height + item.lines.length * lineHeight + 20, 0))));
+    const name = planState.plans[planState.activeIndex].name;
+    const titleLines = wrap(name, width - 2 * margin, titleFont);
+    const headerHeight = 75 + titleLines.length * 40;
+    const notes = selectedCourses.filter(course => {
+      const parts = String(course["上课时间"] || "").split(/[；;]/).filter(part => part.trim());
+      return !parts.length || parts.some(part => !parseTime(part).length);
+    });
+    const noteLines = notes.length ? wrap(`未完整显示时段的课程：${notes.map(c => c["课程名称"]).join("、")}（请查看课程详情）`, width - 2 * margin) : [];
+    const height = headerHeight + 48 + rowHeights.reduce((a, b) => a + b, 0) + 55 + noteLines.length * lineHeight;
+    const scale = 2;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#f7f2ee";
+    ctx.fillRect(0, 0, width, height);
+    ctx.textBaseline = "top";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7a1515";
+    ctx.font = titleFont;
+    titleLines.forEach((line, index) => ctx.fillText(line, width / 2, 24 + index * 40));
+    ctx.font = bodyFont;
+    ctx.fillText(`2027 春季 · ${selectedCourses.length} 门课程 · ${getTotalCredit()} 学分`, width / 2, headerHeight - 34);
+    const headers = ["节次", ...dayOrder.map(day => dayShort[day])];
+    headers.forEach((label, index) => {
+      const x = margin + (index ? labelWidth + (index - 1) * columnWidth : 0);
+      const cellWidth = index ? columnWidth : labelWidth;
+      ctx.fillStyle = "#8c1515";
+      ctx.fillRect(x + 2, headerHeight, cellWidth - 4, 44);
+      ctx.fillStyle = "white";
+      ctx.fillText(label, x + cellWidth / 2, headerHeight + 12);
+    });
+    let y = headerHeight + 48;
+    cells.forEach((row, index) => {
+      ctx.font = bodyFont;
+      ctx.fillStyle = "#74311f";
+      ctx.textAlign = "center";
+      ctx.fillText(`第${index + 1}节`, margin + labelWidth / 2, y + 18);
+      row.forEach((items, dayIndex) => {
+        const x = margin + labelWidth + dayIndex * columnWidth;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(x + 2, y, columnWidth - 4, rowHeights[index] - 4);
+        let itemY = y;
+        items.forEach(item => {
+          const itemHeight = item.lines.length * lineHeight + 16;
+          ctx.fillStyle = item.color;
+          ctx.fillRect(x + 2, itemY, columnWidth - 4, itemHeight);
+          ctx.fillStyle = "#211717";
+          ctx.textAlign = "left";
+          item.lines.forEach((line, lineIndex) => {
+            const isName = lineIndex < item.nameLineCount;
+            ctx.font = isName ? courseFont : teacherFont;
+            ctx.fillStyle = isName ? "#211717" : "#6b5f5a";
+            ctx.fillText(line, x + 12, itemY + 8 + lineIndex * lineHeight);
+          });
+          itemY += itemHeight + 4;
+        });
+      });
+      y += rowHeights[index];
+    });
+    ctx.font = bodyFont;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#6b5f5a";
+    noteLines.forEach((line, index) => ctx.fillText(line, margin, y + 12 + index * lineHeight));
+    ctx.fillText("模拟排课，仅供参考；课程安排以学校教务系统为准。", margin, height - 30);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("图片生成失败，请重试");
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${name.replace(/[\\/:*?"<>|]/g, "_") || "课表"}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    alert(`导出失败：${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 init();

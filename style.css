@@ -322,3 +322,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .time-dropdown summary { padding: 9px 11px; cursor: pointer; font-size: 0.88rem; overflow-wrap: anywhere; }
 .time-options { padding: 0 11px 10px; border-top: 1px solid #eadfd9; }
 .sidebar .time-options label { margin: 8px 0 0; cursor: pointer; font-size: 0.88rem; }
+
+.time-option-actions { display: flex; gap: 8px; margin-top: 10px; }
+.time-option-actions button { margin: 0; padding: 6px 10px; font-size: 0.82rem; }

@@ -903,12 +903,32 @@ function initAvailabilityDropdowns() {
       const names = options.filter(option => selected.has(option.value)).map(option => option.label);
       document.getElementById(summaryId).textContent = `${prefix}：${names.length ? names.join("、") : "不限"}`;
     };
+    const checkboxes = [];
+    const actions = document.createElement("div");
+    actions.className = "time-option-actions";
+    ["全选", "清空"].forEach((text, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.setAttribute("aria-label", `${prefix}${text}`);
+      button.addEventListener("click", () => {
+        selected.clear();
+        if (index === 0) options.forEach(option => selected.add(option.value));
+        checkboxes.forEach(checkbox => { checkbox.checked = index === 0; });
+        document.getElementById("availabilityEnabled").checked = true;
+        updateSummary();
+        runSearch();
+      });
+      actions.appendChild(button);
+    });
+    container.appendChild(actions);
     options.forEach(option => {
       const label = document.createElement("label");
       label.className = "checkbox-row";
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.checked = selected.has(option.value);
+      checkboxes.push(checkbox);
       const text = document.createElement("span");
       text.textContent = option.label;
       label.appendChild(checkbox);

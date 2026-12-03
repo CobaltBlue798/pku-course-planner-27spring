@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PKU Course Planner</title>
-  <link rel="stylesheet" href="style.css?v=20261203-features2" />
+  <link rel="stylesheet" href="style.css?v=20261203-time-dropdowns" />
 </head>
 <body>
   <header class="hero">
@@ -35,16 +35,18 @@
         允许添加冲突课程
       </label>
 
-      <details class="availability-panel">
-        <summary>按空闲时间筛选</summary>
-        <label class="checkbox-row"><input id="availabilityEnabled" type="checkbox" />启用时间筛选</label>
-        <p class="filter-help">点击格子标记每周空闲节次。只显示全部上课时段都在所选范围内的课程；时间不明的课程不显示。不区分单双周。</p>
-        <div class="availability-actions">
-          <button id="availabilityAll" type="button">全选</button>
-          <button id="availabilityClear" type="button">清空</button>
-        </div>
-        <div id="availabilityGrid" class="availability-grid" aria-label="每周空闲节次"></div>
-      </details>
+      <div class="availability-panel">
+        <label class="checkbox-row"><input id="availabilityEnabled" type="checkbox" />按空闲时间筛选</label>
+        <details class="time-dropdown" id="availableDaysDropdown">
+          <summary id="availableDaysSummary">星期：不限</summary>
+          <div id="availableDaysOptions" class="time-options" role="group" aria-label="选择星期（可多选）"></div>
+        </details>
+        <details class="time-dropdown" id="availablePeriodsDropdown">
+          <summary id="availablePeriodsSummary">节次：不限</summary>
+          <div id="availablePeriodsOptions" class="time-options" role="group" aria-label="选择节次（可多选）"></div>
+        </details>
+        <p class="filter-help">星期、节次均可多选，不选表示不限。课程的全部上课时段需在所选范围内，7–9节包含7–8节。不区分单双周。</p>
+      </div>
       <button id="searchBtn">确认搜索</button>
     </aside>
 
@@ -101,6 +103,6 @@
     </section>
   </main>
 
-  <script src="script.js?v=20261203-features2"></script>
+  <script src="script.js?v=20261203-time-dropdowns"></script>
 </body>
 </html>

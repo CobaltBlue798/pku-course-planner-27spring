@@ -316,10 +316,9 @@ button {
 .availability-panel { margin-top: 18px; }
 .availability-panel summary { cursor: pointer; font-weight: 700; }
 .filter-help { font-size: 0.8rem; color: #6b5f5a; line-height: 1.5; }
-.availability-actions { display: flex; gap: 8px; margin-bottom: 10px; }
-.availability-actions button { margin: 0; }
-.availability-grid { display: grid; grid-template-columns: 24px repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; align-items: center; }
-.availability-grid span { font-size: 0.75rem; }
-.availability-grid button { padding: 5px 0; margin: 0; border-radius: 5px; background: #fff; color: #8c1515; }
-.availability-grid button[aria-pressed="true"] { background: #8c1515; color: #fff; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.time-dropdown { margin-top: 10px; border: 1px solid #dccbc2; border-radius: 12px; background: #fff; }
+.time-dropdown summary { padding: 9px 11px; cursor: pointer; font-size: 0.88rem; overflow-wrap: anywhere; }
+.time-options { padding: 0 11px 10px; border-top: 1px solid #eadfd9; }
+.sidebar .time-options label { margin: 8px 0 0; cursor: pointer; font-size: 0.88rem; }

@@ -2,7 +2,16 @@ let allCourses = [];
 const PLANS_STORAGE_KEY = "coursePlans_2027spring";
 let planState;
 let selectedCourses = [];
-const availableSlots = new Set();
+const availableDays = new Set();
+const availablePeriodGroups = new Set();
+const periodGroups = [
+  { label: "1–2节", start: 1, end: 2 },
+  { label: "3–4节", start: 3, end: 4 },
+  { label: "5–6节", start: 5, end: 6 },
+  { label: "7–9节", start: 7, end: 9 },
+  { label: "10–11节", start: 10, end: 11 },
+  { label: "12–13节", start: 12, end: 13 }
+];
 
 function loadPlans(currentCourses = []) {
   const saved = localStorage.getItem(PLANS_STORAGE_KEY);
@@ -154,7 +163,7 @@ async function init() {
     saveSelected();
     renderPlanControls();
     initFilters();
-    renderAvailabilityGrid();
+    initAvailabilityDropdowns();
     bindEvents();
     renderCourseList();
     renderSelectedCourses();
@@ -248,16 +257,6 @@ function bindEvents() {
   document.getElementById("copyPlanBtn").addEventListener("click", copyPlan);
   document.getElementById("downloadImageBtn").addEventListener("click", downloadTimetableImage);
   document.getElementById("availabilityEnabled").addEventListener("change", runSearch);
-  document.getElementById("availabilityAll").addEventListener("click", () => {
-    dayOrder.forEach(day => periods.forEach(period => availableSlots.add(`${day}:${period}`)));
-    renderAvailabilityGrid();
-    runSearch();
-  });
-  document.getElementById("availabilityClear").addEventListener("click", () => {
-    availableSlots.clear();
-    renderAvailabilityGrid();
-    runSearch();
-  });
   document.getElementById("planSelect").addEventListener("change", event => {
     switchPlan(Number(event.target.value));
   });
@@ -896,36 +895,37 @@ function copyPlan() {
   document.getElementById("planSaveStatus").textContent ||= `已复制到「${target.name}」。切换方案即可查看。`;
 }
 
-function renderAvailabilityGrid() {
-  const grid = document.getElementById("availabilityGrid");
-  grid.replaceChildren();
-  ["节", ...dayOrder.map(day => dayShort[day].replace("周", ""))].forEach(text => {
-    const label = document.createElement("span");
-    label.textContent = text;
-    grid.appendChild(label);
-  });
-  periods.forEach(period => {
-    const label = document.createElement("span");
-    label.textContent = period;
-    grid.appendChild(label);
-    dayOrder.forEach(day => {
-      const key = `${day}:${period}`;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = availableSlots.has(key) ? "✓" : "·";
-      button.setAttribute("aria-label", `${dayShort[day]}第${period}节空闲`);
-      button.setAttribute("aria-pressed", String(availableSlots.has(key)));
-      button.addEventListener("click", () => {
-        if (availableSlots.has(key)) availableSlots.delete(key);
-        else availableSlots.add(key);
-        button.textContent = availableSlots.has(key) ? "✓" : "·";
-        button.setAttribute("aria-pressed", String(availableSlots.has(key)));
+function initAvailabilityDropdowns() {
+  const addOptions = (containerId, options, selected, summaryId, prefix) => {
+    const container = document.getElementById(containerId);
+    container.replaceChildren();
+    const updateSummary = () => {
+      const names = options.filter(option => selected.has(option.value)).map(option => option.label);
+      document.getElementById(summaryId).textContent = `${prefix}：${names.length ? names.join("、") : "不限"}`;
+    };
+    options.forEach(option => {
+      const label = document.createElement("label");
+      label.className = "checkbox-row";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = selected.has(option.value);
+      const text = document.createElement("span");
+      text.textContent = option.label;
+      label.appendChild(checkbox);
+      label.appendChild(text);
+      container.appendChild(label);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) selected.add(option.value);
+        else selected.delete(option.value);
         document.getElementById("availabilityEnabled").checked = true;
+        updateSummary();
         runSearch();
       });
-      grid.appendChild(button);
     });
-  });
+    updateSummary();
+  };
+  addOptions("availableDaysOptions", dayOrder.map(day => ({value: day, label: dayShort[day]})), availableDays, "availableDaysSummary", "星期");
+  addOptions("availablePeriodsOptions", periodGroups.map((group, index) => ({value: index, label: group.label})), availablePeriodGroups, "availablePeriodsSummary", "节次");
 }
 
 function fitsAvailability(course) {
@@ -936,8 +936,12 @@ function fitsAvailability(course) {
     if (times.length !== 1) return false;
     const { day, start, end } = times[0];
     if (!dayOrder.includes(day) || start < 1 || end > 13 || start > end) return false;
+    if (availableDays.size && !availableDays.has(day)) return false;
     for (let period = start; period <= end; period++) {
-      if (!availableSlots.has(`${day}:${period}`)) return false;
+      if (availablePeriodGroups.size && ![...availablePeriodGroups].some(index => {
+        const group = periodGroups[index];
+        return period >= group.start && period <= group.end;
+      })) return false;
     }
     return true;
   });
